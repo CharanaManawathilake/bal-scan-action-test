@@ -1,0 +1,76 @@
+name: bal scan 1.1.0
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/scan-1-1-0.yml']
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+env:
+  BALLERINA_STAGE_CENTRAL: "true"
+  BAL_VERSION: 2201.13.5
+jobs:
+  action:
+    name: R4 scan-ballerina v1.0.0-beta.1 with scan 1.1.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ballerina-platform/setup-ballerina@v1.1.5
+        with:
+          version: ${{ env.BAL_VERSION }}
+      - run: bal build
+      - id: scan
+        continue-on-error: true
+        uses: ballerina-platform/scan-ballerina@v1.0.0-beta.1
+        with:
+          ballerina-version: ${{ env.BAL_VERSION }}
+          tool-version: 1.1.0
+          platforms: github-code-scanning
+          category: bal-scan-1-1-0
+          fail-on-severity: low
+          artifacts: true
+      - name: Check the gate failed the step and the findings were uploaded
+        env:
+          OUTCOME: ${{ steps.scan.outcome }}
+          OUTPUTS: ${{ toJSON(steps.scan.outputs) }}
+        run: |
+          echo "outcome=$OUTCOME"; echo "$OUTPUTS"
+          test "$OUTCOME" = failure
+          echo "$OUTPUTS" | jq -e '.result == "failed" and (.["total-count"] | tonumber) > 0 and (.uploads | fromjson | has("github-code-scanning"))'
+  exit-code-step:
+    name: 12.12 bal scan exit code fails a workflow step
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ballerina-platform/setup-ballerina@v1.1.5
+        with:
+          version: ${{ env.BAL_VERSION }}
+      - run: bal tool pull scan:1.1.0 && bal tool use scan:1.1.0 && bal build
+      - id: gate
+        continue-on-error: true
+        run: bal scan --fail-on-severity=LOW
+      - id: nogate
+        run: bal scan --fail-on-severity=NONE
+      - name: Check LOW failed the step and NONE passed
+        run: |
+          echo "gate=${{ steps.gate.outcome }} nogate=${{ steps.nogate.outcome }}"
+          test "${{ steps.gate.outcome }}" = failure && test "${{ steps.nogate.outcome }}" = success
+  pre-commit:
+    name: 12.12 bal scan exit code in a pre-commit hook
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ballerina-platform/setup-ballerina@v1.1.5
+        with:
+          version: ${{ env.BAL_VERSION }}
+      - run: bal tool pull scan:1.1.0 && bal tool use scan:1.1.0 && bal build
+      - name: Hook with LOW blocks the commit, with NONE allows it
+        run: |
+          git config user.name ci && git config user.email ci@example.invalid
+          printf '#!/bin/sh\nbal scan --fail-on-severity=LOW\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+          echo "// touch" >> main.bal && git add main.bal
+          if git commit -qm "should be blocked"; then echo "commit was NOT blocked"; exit 1; fi
+          echo "LOW: commit blocked as expected"
+          printf '#!/bin/sh\nbal scan --fail-on-severity=NONE\n' > .git/hooks/pre-commit
+          git commit -qm "should pass" && echo "NONE: commit allowed as expected"
