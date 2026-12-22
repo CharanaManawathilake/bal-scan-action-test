@@ -13,6 +13,10 @@ jobs:
       BALLERINA_STAGE_CENTRAL: "true"
     steps:
       - uses: actions/checkout@v4
+      - uses: ballerina-platform/setup-ballerina@v1.1.5
+        with:
+          version: 2201.12.12
+      - run: bal build
       - id: scan
         uses: ballerina-platform/scan-ballerina@v1.0.0-beta.1
         with:
