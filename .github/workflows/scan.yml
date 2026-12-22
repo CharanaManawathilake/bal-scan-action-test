@@ -1,0 +1,23 @@
+name: bal scan
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    env:
+      BALLERINA_STAGE_CENTRAL: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - id: scan
+        uses: ballerina-platform/scan-ballerina@v1.0.0-beta.1
+        with:
+          ballerina-version: 2201.12.12
+          tool-version: 1.0.0
+          platforms: github-code-scanning
+          artifacts: true
+      - run: echo '${{ toJSON(steps.scan.outputs) }}'
